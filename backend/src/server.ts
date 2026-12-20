@@ -6,6 +6,7 @@ import { readSheet } from 'read-excel-file/node'
 import { currentUser, requireRole } from './auth.js'
 import { config } from './config.js'
 import { cleanTitle, extractPdfPages, isPdf, PDF_BUCKET, storagePath } from './pdf.js'
+import { imageIdPattern, maxQuestionImageBytes, normalizeQuestionImage, publishedQuestionImages, questionImageIds, questionImageSetupMessage } from './question-images.js'
 import { supabase, supabaseAuth, supabaseSignup } from './supabase.js'
 
 const app = Fastify({ logger: true, bodyLimit: config.pdfMaxBytes })
@@ -23,6 +24,7 @@ await app.register(cors, {
 })
 await app.register(cookie)
 app.addContentTypeParser('application/pdf', { parseAs: 'buffer', bodyLimit: config.pdfMaxBytes }, (_req, body, done) => done(null, body))
+app.addContentTypeParser(['image/png', 'image/jpeg', 'image/webp'], { parseAs: 'buffer', bodyLimit: maxQuestionImageBytes }, (_req, body, done) => done(null, body))
 app.addContentTypeParser('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', { parseAs: 'buffer', bodyLimit: 5 * 1024 * 1024 }, (_req, body, done) => done(null, body))
 app.addHook('onSend', async (_request, reply, payload) => {
   reply.header('cache-control', 'no-store')
@@ -45,6 +47,7 @@ app.get('/api/health', async (_request, reply) => {
     'course_enrolments',
     'course_documents',
     'exams',
+    'exam_question_images',
     'attempts',
     'exam_assignments',
     'exam_releases',
@@ -260,6 +263,7 @@ app.put('/api/lecturer/exams/:examId', async(request,reply)=>{
   const draft=body.draft
   if(!draft || !Array.isArray(draft.questions)||!Array.isArray(draft.students))return reply.code(422).send({detail:'Invalid exam draft'})
   if(exam.published && Date.parse(exam.published.opens_at??'9999-12-31')<=Date.now())return reply.code(409).send({detail:'Published exam is frozen'})
+  if(!await validQuestionImages(exam.id, draft.questions))return reply.code(422).send({detail:'Each question can have up to four uploaded images from this exam, with a description for each.'})
   const {data,error}=await supabase.from('exams').update({title:draft.title,draft,edit_number:exam.edit_number+1,updated_at:new Date().toISOString()}).eq('id',examId).eq('edit_number',exam.edit_number).select('*').maybeSingle()
   if(error)throw error;if(!data)return reply.code(409).send({detail:'Draft changed elsewhere'})
   return data
@@ -275,10 +279,11 @@ app.post('/api/lecturer/exams/:examId/publish',async(request,reply)=>{
   const d=exam.draft;const now=Date.now()
   const opensAt=Date.parse(String(d.opens_at??''));const closesAt=Date.parse(String(d.closes_at??''))
   const questions=Array.isArray(d.questions)?d.questions:[];const students=Array.isArray(d.students)?d.students:[];const refs=Array.isArray(d.reference_versions)?d.reference_versions:[]
-  const invalidQuestion=questions.some((q:any)=>{if(!q||typeof q.stem!=='string'||!q.stem.trim()||!Array.isArray(q.topics)||!q.topics.length||q.topics.some((x:any)=>typeof x!=='string'||!x.trim())||(q.type!==undefined&&!['mcq','numerical','written'].includes(q.type))||(q.points!==undefined&&(!Number.isInteger(q.points)||q.points<1||q.points>100)))return true;const type=questionType(q);if(type==='mcq')return !Array.isArray(q.options)||q.options.length<2||q.options.some((x:any)=>typeof x!=='string'||!x.trim())||!Number.isInteger(q.correct)||q.correct<0||q.correct>=q.options.length;return typeof q.expected_answer!=='string'||!q.expected_answer.trim()||typeof q.rubric!=='string'||!q.rubric.trim()})
+  const invalidQuestion=questions.some((q:any)=>{if(!q||typeof q.stem!=='string'||(!q.stem.trim()&&!q.images?.length)||!Array.isArray(q.topics)||!q.topics.length||q.topics.some((x:any)=>typeof x!=='string'||!x.trim())||(q.type!==undefined&&!['mcq','numerical','written'].includes(q.type))||(q.points!==undefined&&(!Number.isInteger(q.points)||q.points<1||q.points>100)))return true;const type=questionType(q);if(type==='mcq')return !Array.isArray(q.options)||q.options.length<2||q.options.some((x:any)=>typeof x!=='string'||!x.trim())||!Number.isInteger(q.correct)||q.correct<0||q.correct>=q.options.length;return typeof q.expected_answer!=='string'||!q.expected_answer.trim()||typeof q.rubric!=='string'||!q.rubric.trim()})
   const invalidAssignments=!students.length||students.some((id:any)=>!Number.isInteger(Number(id))||Number(id)<1)||new Set(students.map(Number)).size!==students.length
   const invalidReferences=refs.some((id:any)=>!Number.isInteger(Number(id))||Number(id)<1)||new Set(refs.map(Number)).size!==refs.length
   if(typeof d.title!=='string'||!d.title.trim()||d.title.length>200||!d.instructions?.trim()||!d.rules?.trim()||!Number.isInteger(Number(d.duration))||Number(d.duration)<1||Number(d.duration)>600||invalidAssignments||!questions.length||questions.length>200||invalidQuestion||invalidReferences||!Number.isFinite(opensAt)||!Number.isFinite(closesAt)||opensAt<=now||closesAt<=opensAt)return reply.code(422).send({detail:'Complete exam rules, future schedule, student assignments, and valid tagged questions before publishing'})
+  if(!await validQuestionImages(exam.id, questions))return reply.code(422).send({detail:'One or more question images are invalid or unavailable.'})
   const {data:assignedProfiles,error:assignedError}=await supabase.from('profiles').select('id,api_id,role').in('api_id',students.map(Number))
   if(assignedError)throw assignedError
   if(assignedProfiles.length!==students.length||assignedProfiles.some((p:any)=>p.role!=='student'))return reply.code(422).send({detail:'One or more assigned student profiles do not exist'})
@@ -302,7 +307,7 @@ const manualGradesKey = '__openbook_manual_grades'
 const questionType = (question:any) => question.type === 'written' || question.type === 'numerical' ? question.type : 'mcq'
 const questionPoints = (question:any) => Number.isInteger(Number(question.points)) && Number(question.points) >= 1 && Number(question.points) <= 100 ? Number(question.points) : 1
 const isManualQuestion = (question:any) => questionType(question) !== 'mcq'
-function attemptShape(a:any,d:any){const responses=Object.fromEntries(Object.entries(a.responses??{}).filter(([key])=>key!==manualGradesKey));return {id:a.id,deadline:a.deadline,server_time:new Date().toISOString(),revision:a.revision,responses,scratchpad:a.scratchpad,final_reason:a.final_reason,finalized_at:a.finalized_at,questions:(d.questions??[]).map((q:any)=>({type:questionType(q),stem:q.stem,options:q.options??[],points:questionPoints(q)}))}}
+function attemptShape(a:any,d:any){const responses=Object.fromEntries(Object.entries(a.responses??{}).filter(([key])=>key!==manualGradesKey));return {id:a.id,deadline:a.deadline,server_time:new Date().toISOString(),revision:a.revision,responses,scratchpad:a.scratchpad,final_reason:a.final_reason,finalized_at:a.finalized_at,questions:(d.questions??[]).map((q:any)=>({type:questionType(q),stem:q.stem,options:q.options??[],points:questionPoints(q),images:publishedQuestionImages(q)}))}}
 app.get('/api/student/exams',async(request)=>{
   const user=await currentUser(request);requireRole(user,'student')
   const {data:assignments,error}=await supabase.from('exam_assignments').select('exam_id').eq('student_id',user.id);if(error)throw error
@@ -662,11 +667,94 @@ app.get('/api/student/exams/:examId/result',async(request,reply)=>{
 
 function feedback(attempt:any,d:any,lecturer=true){
   const grades=manualGradesFor(attempt)
-  const questions=(d.questions??[]).map((q:any,position:number)=>{const type=questionType(q);const selected=attempt.responses?.[position]?.answer??null;const grade=grades[String(position)];const autoCorrect=type==='mcq'&&selected!==null&&selected===q.correct;const outcome=type==='mcq'?(selected===null?'unanswered':autoCorrect?'correct':'incorrect'):grade?'graded':'awaiting grading';return {position,type,stem:q.stem,options:q.options??[],correct:type==='mcq'?q.correct:null,selected,...(lecturer&&type==='numerical'?{work:attempt.responses?.[position]?.work??''}:{}),outcome,points:questionPoints(q),points_earned:type==='mcq'?(autoCorrect?questionPoints(q):0):(grade?.score??null),manual_feedback:grade?.feedback??'',explanation:q.explanation,...(lecturer&&isManualQuestion(q)?{expected_answer:q.expected_answer,rubric:q.rubric}:{})}})
+  const questions=(d.questions??[]).map((q:any,position:number)=>{const type=questionType(q);const selected=attempt.responses?.[position]?.answer??null;const grade=grades[String(position)];const autoCorrect=type==='mcq'&&selected!==null&&selected===q.correct;const outcome=type==='mcq'?(selected===null?'unanswered':autoCorrect?'correct':'incorrect'):grade?'graded':'awaiting grading';return {position,type,stem:q.stem,options:q.options??[],images:publishedQuestionImages(q),correct:type==='mcq'?q.correct:null,selected,...(lecturer&&type==='numerical'?{work:attempt.responses?.[position]?.work??''}:{}),outcome,points:questionPoints(q),points_earned:type==='mcq'?(autoCorrect?questionPoints(q):0):(grade?.score??null),manual_feedback:grade?.feedback??'',explanation:q.explanation,...(lecturer&&isManualQuestion(q)?{expected_answer:q.expected_answer,rubric:q.rubric}:{})}})
   const score=attempt.score===null?null:Number(attempt.score);const maximum=questions.reduce((n:number,q:any)=>n+q.points,0)
   return {score,maximum,percentage:score===null?null:maximum?Math.round(100*score/maximum):0,correct:questions.filter((q:any)=>q.type==='mcq'&&q.outcome==='correct').length,incorrect:questions.filter((q:any)=>q.type==='mcq'&&q.outcome==='incorrect').length,unanswered:questions.filter((q:any)=>q.selected===null).length,questions}
 }
 async function lecturerExam(examId:string,userId:string){const exam=await examByApiId(examId);if(!exam)return null;const {data,error}=await supabase.from('courses').select('lecturer_id').eq('id',exam.course_id).single();if(error||data?.lecturer_id!==userId)return null;return exam}
+
+async function validQuestionImages(examId: number, questions: unknown[]) {
+  const ids = questionImageIds(questions)
+  if (!ids) return false
+  const requested = [...ids]
+  for (let start = 0; start < requested.length; start += 40) {
+    const batch = requested.slice(start, start + 40)
+    const { data, error } = await supabase.from('exam_question_images').select('image_id').eq('exam_id', examId).in('image_id', batch)
+    if (error) throw error
+    if (data.length !== batch.length) return false
+  }
+  return true
+}
+
+let activeImageUploads = 0
+app.post('/api/lecturer/exams/:examId/question-images', { bodyLimit: maxQuestionImageBytes }, async (request, reply) => {
+  const user = await currentUser(request)
+  requireRole(user, 'lecturer')
+  const { examId } = request.params as { examId: string }
+  const exam = await lecturerExam(examId, user.id)
+  if (!exam) return reply.code(404).send({ detail: 'Exam not found' })
+  if (exam.published && Date.parse(exam.published.opens_at) <= Date.now()) return reply.code(409).send({ detail: 'Published exam is frozen' })
+  if (!Buffer.isBuffer(request.body)) return reply.code(415).send({ detail: 'Choose a PNG, JPEG or WebP image.' })
+  if (activeImageUploads >= 4) return reply.code(503).send({ detail: 'Image processing is busy. Try again shortly.' })
+  activeImageUploads++
+  try {
+    let image
+    try {
+      image = await normalizeQuestionImage(request.body)
+    } catch {
+      return reply.code(422).send({ detail: 'Upload a valid still PNG, JPEG or WebP image, up to 5 MB and 16 megapixels.' })
+    }
+    const { error } = await supabase.from('exam_question_images').insert({ exam_id: exam.id, image_id: image.id, content: '\\x' + image.content.toString('hex') })
+    if (error && error.code !== '23505') {
+      const setupMessage = questionImageSetupMessage(error.code)
+      if (setupMessage) {
+        request.log.warn({ code: error.code }, 'Question image storage setup is incomplete')
+        return reply.code(503).send({ detail: setupMessage })
+      }
+      request.log.error({ code: error.code }, 'Question image storage failed')
+      return reply.code(503).send({ detail: 'Question image upload failed. Try again, or contact an administrator if the problem persists.' })
+    }
+    return reply.code(201).send({ id: image.id })
+  } finally {
+    activeImageUploads--
+  }
+})
+
+async function sendQuestionImage(examId: number, imageId: string, reply: import('fastify').FastifyReply) {
+  if (!imageIdPattern.test(imageId)) return reply.code(404).send({ detail: 'Image not found' })
+  const { data, error } = await supabase.from('exam_question_images').select('content').eq('exam_id', examId).eq('image_id', imageId).maybeSingle()
+  if (error) throw error
+  if (!data) return reply.code(404).send({ detail: 'Image not found' })
+  return reply.type('image/webp').header('X-Content-Type-Options', 'nosniff').send(Buffer.from(data.content.slice(2), 'hex'))
+}
+
+app.get('/api/lecturer/exams/:examId/question-images/:imageId', async (request, reply) => {
+  const user = await currentUser(request)
+  requireRole(user, 'lecturer')
+  const { examId, imageId } = request.params as { examId: string; imageId: string }
+  const exam = await lecturerExam(examId, user.id)
+  if (!exam) return reply.code(404).send({ detail: 'Image not found' })
+  return sendQuestionImage(exam.id, imageId, reply)
+})
+
+app.get('/api/student/exams/:examId/question-images/:imageId', async (request, reply) => {
+  const user = await currentUser(request)
+  requireRole(user, 'student')
+  const { examId, imageId } = request.params as { examId: string; imageId: string }
+  const exam = await studentExam(examId, user.id)
+  if (!exam?.published || !imageIdPattern.test(imageId) || !questionImageIds(exam.published.questions ?? [])?.has(imageId)) {
+    return reply.code(404).send({ detail: 'Image not found' })
+  }
+  const { data: attempt, error } = await supabase.from('attempts').select('deadline, final_reason').eq('exam_id', examId).eq('student_id', user.id).maybeSingle()
+  if (error) throw error
+  if (!attempt) return reply.code(404).send({ detail: 'Image not found' })
+  if (attempt.final_reason || Date.now() >= Date.parse(attempt.deadline)) {
+    const { data: release, error: releaseError } = await supabase.from('exam_releases').select('released_at').eq('exam_id', examId).maybeSingle()
+    if (releaseError) throw releaseError
+    if (!attempt.final_reason || !release) return reply.code(404).send({ detail: 'Image not found' })
+  }
+  return sendQuestionImage(exam.id, imageId, reply)
+})
 app.post('/api/lecturer/exams/:examId/assignments',async(request,reply)=>{
   const user=await currentUser(request);requireRole(user,'lecturer')
   const {examId}=request.params as {examId:string};const exam=await lecturerExam(examId,user.id)

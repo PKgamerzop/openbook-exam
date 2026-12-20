@@ -12,11 +12,11 @@ export async function api<T>(
   data?: unknown,
 ): Promise<T> {
   const headers: Record<string, string> = { 'X-OpenBook-Request': '1' }
-  if (data !== undefined) headers['Content-Type'] = 'application/json'
+  if (data !== undefined) headers['Content-Type'] = data instanceof Blob ? data.type : 'application/json'
   const response = await fetch('/api' + path, {
     method,
     headers,
-    body: data === undefined ? undefined : JSON.stringify(data),
+    body: data instanceof Blob ? data : data === undefined ? undefined : JSON.stringify(data),
   })
   if (!response.ok) {
     if (response.status === 401 && path !== '/login' && path !== '/me') {

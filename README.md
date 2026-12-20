@@ -7,6 +7,7 @@ OpenBook is a computer-based open-book examination platform. The current backend
 The Node backend now provides the main lecturer and student examination flow:
 
 - lecturers can create courses, enroll students by username, and author MCQ, numerical, and written questions;
+- lecturers can insert and preview LaTeX equations in questions and answer choices and attach up to four diagrams or question images (PNG, JPEG or WebP, up to 5 MiB each); students can enlarge the images inside the exam;
 - lecturers can place each enrollee in Section A, B, C, or D and select everyone in a section when assigning an exam;
 - exams validate and publish a frozen revision, enforce one attempt per assigned student, and support timed answer/scratchpad saves and submission;
 - MCQs are auto-graded; lecturers manually score numerical/written answers, then release results after all started attempts are finalized and graded;

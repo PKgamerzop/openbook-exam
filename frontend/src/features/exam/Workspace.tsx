@@ -4,6 +4,8 @@ import { Icon } from '../../app/Icon'
 import { Sketchpad } from './Sketchpad'
 import { Calculator } from './Calculator'
 import { Resources } from '../references/Resources'
+import { MathText } from '../questions/MathText'
+import { QuestionImages, type QuestionImage } from '../questions/QuestionImages'
 
 type Response = { answer: number | string | null; flagged: boolean; work?: string }
 type ExamActivityType = 'tab_switch' | 'fullscreen_exit'
@@ -16,7 +18,7 @@ type Attempt = {
   scratchpad: string
   final_reason: 'submitted' | 'expired' | null
   finalized_at: string | null
-  questions: { type: 'mcq' | 'numerical' | 'written'; stem: string; options: string[]; points: number }[]
+  questions: { type: 'mcq' | 'numerical' | 'written'; stem: string; options: string[]; points: number; images?: QuestionImage[] }[]
 }
 type Edit = { path: string; data: Response | { scratchpad: string } }
 
@@ -350,7 +352,8 @@ function Workspace({
             {question && (
               <fieldset className="question-fieldset" disabled={inputsDisabled}>
                   <legend>Question {index + 1} <span>of {total} · {question.points} point{question.points === 1 ? '' : 's'}</span></legend>
-                <p className="question-stem">{question.stem}</p>
+                {question.stem && <p className="question-stem"><MathText value={question.stem} /></p>}
+                <QuestionImages key={index} images={question.images} path={path} />
                 {question.type === 'mcq' ? <>
                 <p className="answer-instruction">Select one answer</p>
                 {question.options.map((option, i) => (
@@ -358,7 +361,7 @@ function Workspace({
                     <input type="radio" name="answer" checked={response.answer === i}
                       onChange={() => change({ answer: i })} />
                     <span className="option-letter" aria-hidden="true">{String.fromCharCode(65 + i)}</span>
-                    <span>{option}</span>
+                    <MathText value={option} className="answer-option-text" />
                     <Icon name="check" className="option-check" />
                   </label>
                 ))}

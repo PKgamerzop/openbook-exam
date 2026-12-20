@@ -16,8 +16,11 @@ import {
 import { libraryPath, type Reference } from '../references/Resources'
 
 import { Assistance, ExamGuidanceDraft } from './Assistance'
+import { MathInput, ImageEditor } from './QuestionContent'
+import { MathText } from '../questions/MathText'
+import { QuestionImages } from '../questions/QuestionImages'
 
-function Preview({ draft }: { draft: Draft }) {
+function Preview({ draft, path }: { draft: Draft; path: string }) {
   return (
     <article>
       <h3>{draft.title}</h3>
@@ -34,15 +37,14 @@ function Preview({ draft }: { draft: Draft }) {
       </p>
       {draft.questions.map((q, i) => (
         <div key={i}>
-          <strong>
-            {i + 1}. {q.stem}
-          </strong>
+          <h4>{i + 1}. <MathText value={q.stem} /></h4>
+          <QuestionImages images={q.images} path={path} />
           {q.type === 'written' || q.type === 'numerical' ? (
             <p>{q.type} response · {q.points ?? 1} points</p>
           ) : (
             <ol>
               {(q.options ?? []).map((o, j) => (
-                <li key={j}>{o}{j === q.correct ? ' (correct)' : ''}</li>
+                <li key={j}><MathText value={o} />{j === q.correct ? ' (correct)' : ''}</li>
               ))}
             </ol>
           )}
@@ -71,15 +73,16 @@ export function Editor({
   const selected = draft.reference_versions ?? []
   const dirty = JSON.stringify(draft) !== JSON.stringify(exam.draft)
   function change(patch: Partial<Draft>) {
-    setDraft({ ...draft, ...patch })
+    setDraft((current) => ({ ...current, ...patch }))
     setNotice('')
   }
   function question(index: number, patch: Partial<Question>) {
-    change({
-      questions: draft.questions.map((q, i) =>
+    setDraft((current) => ({ ...current,
+      questions: current.questions.map((q, i) =>
         i === index ? { ...q, ...patch } : q,
       ),
-    })
+    }))
+    setNotice('')
   }
   const path = '/lecturer/exams/' + exam.id
   const openExamForAssignment = Boolean(exam.frozen && exam.published && exam.published.closes_at && Date.parse(exam.published.closes_at) > Date.now())
@@ -134,7 +137,7 @@ export function Editor({
       {exam.published && (
         <details>
           <summary>View published exam</summary>
-          <Preview draft={exam.published} />
+          <Preview draft={exam.published} path={path} />
         </details>
       )}
       {openExamForAssignment && (
@@ -334,6 +337,10 @@ export function Editor({
             )
           })}
         </fieldset>
+        <div className="question-authoring-intro">
+          <h2>Questions</h2>
+          <p className="muted">Use Insert equation to add LaTeX anywhere in question text or options. Inline equations use <code>{'\\( … \\)'}</code> and separate equations use <code>{'\\[ … \\]'}</code>. Attach an image for a diagram or an entire question.</p>
+        </div>
         {draft.questions.map((q, i) => (
           <fieldset className="editor-question" key={i}>
           <legend>Question {i + 1} · {q.points ?? 1} points</legend>
@@ -360,36 +367,20 @@ export function Editor({
             <input type="number" min="1" max="100" step="1" value={q.points ?? 1}
               onChange={(e) => question(i, { points: Number(e.target.value) || 1 })} />
           </label>
-            <label>
-              Question stem
-              <textarea
-                value={q.stem}
-                onChange={(e) => question(i, { stem: e.target.value })}
-              />
-            </label>
-            <label>
-              Feedback explanation
-              <textarea
-                value={q.explanation ?? ''}
-                maxLength={4000}
-                onChange={(e) => question(i, { explanation: e.target.value })}
-              />
-            </label>
+            <MathInput label="Question stem" value={q.stem} onChange={(stem) => question(i, { stem })} />
+            <ImageEditor path={path} images={q.images ?? []} onChange={(images) => question(i, { images })} upload={run} />
+            <MathInput label="Feedback explanation" value={q.explanation ?? ''} maxLength={4000} compact onChange={(explanation) => question(i, { explanation })} />
             {(q.type ?? 'mcq') === 'mcq' && (q.options ?? []).map((option, j) => (
               <div className="editor-option" key={j}>
-                <label>
-                  Option {j + 1}
-                  <input
-                    value={option}
-                    onChange={(e) =>
+                  <MathInput label={`Option ${j + 1}`} value={option} compact
+                    onChange={(value) =>
                       question(i, {
                         options: q.options.map((v, k) =>
-                          k === j ? e.target.value : v,
+                          k === j ? value : v,
                         ),
                       })
                     }
                   />
-                </label>
                 <label>
                   <input
                     type="radio"
@@ -420,16 +411,8 @@ export function Editor({
               <button onClick={() => question(i, { options: [...(q.options ?? []), ''] })}>Add option</button>
             ) : (
               <>
-                <label>
-                  Expected answer (lecturer only)
-                  <textarea value={q.expected_answer ?? ''} maxLength={4000}
-                    onChange={(e) => question(i, { expected_answer: e.target.value })} />
-                </label>
-                <label>
-                  Marking rubric (lecturer only)
-                  <textarea value={q.rubric ?? ''} maxLength={4000}
-                    onChange={(e) => question(i, { rubric: e.target.value })} />
-                </label>
+                <MathInput label="Expected answer (lecturer only)" value={q.expected_answer ?? ''} maxLength={4000} compact onChange={(expected_answer) => question(i, { expected_answer })} />
+                <MathInput label="Marking rubric (lecturer only)" value={q.rubric ?? ''} maxLength={4000} compact onChange={(rubric) => question(i, { rubric })} />
               </>
             )}
             {(['topics', 'objectives'] as const).map((key) => (
@@ -515,7 +498,7 @@ export function Editor({
       </fieldset>
       <details>
         <summary>Preview draft</summary>
-        <Preview draft={draft} />
+        <Preview draft={draft} path={path} />
       </details>
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}

@@ -6,7 +6,7 @@ The Computer-Based Open-Book Examination Platform supports supervised and remote
 
 | ID | Requirement | Acceptance criterion |
 | --- | --- | --- |
-| L01 | Author and schedule exams | A lecturer can create a draft with MCQ, numerical, and written questions, set points and marking rubrics, and publish an exam with opening and closing times. An exam cannot open with missing required settings or invalid questions. |
+| L01 | Author and schedule exams | A lecturer can create a draft with MCQ, numerical, and written questions, enter and preview equations in authored text, attach question images, set points and marking rubrics, and publish an exam with opening and closing times. An exam cannot open with missing required settings or invalid questions. |
 | L02 | Configure rules and access | A lecturer can write student-facing rules, select permitted references, enable or disable the scientific calculator, and assign access to students. Students see the rules before starting. The published rules, questions, grading key, and reference selection are fixed from opening time. |
 | L03 | Manage references | A lecturer can upload PDFs, name and organize them in a reference list, and select them for exams. Each upload displays a processing, searchable, view-only, or failed state. A failed indexing job can be retried. |
 | L04 | Classify questions | A question requires at least one topic tag and accepts optional learning objectives. The author sees a validation error when saving a question without a topic tag. |
@@ -21,7 +21,7 @@ The Computer-Based Open-Book Examination Platform supports supervised and remote
 | --- | --- | --- |
 | S01 | Access assigned exams | Students can see their assigned exams and start one attempt during the scheduled window. Opening an unassigned exam directly fails. |
 | S09 | Create a student account | A student can create an account using a display name, email, username, and password. Lecturer accounts are provisioned by the institution. A lecturer enrolls registered students into a course and section. |
-| S02 | Read questions and references together | The attempt workspace displays questions and a PDF viewer together on desktop. Students can switch among permitted PDFs without leaving the attempt or losing their currently selected answer. |
+| S02 | Read questions and references together | The attempt workspace displays questions, formatted equations, attached images, and a PDF viewer together on desktop. Students can enlarge question images within the exam and switch among permitted PDFs without leaving the attempt or losing their currently selected answer. |
 | S03 | Search references by keyword | A query searches the searchable PDFs permitted for the exam. Each hit identifies its document and page and opens that page in the viewer. View-only PDFs can still be opened and read. |
 | S04 | Bookmark and pin pages | Students can bookmark pages for later lookup and pin pages for quick access during the exam. Both lists persist across refresh and support removal. |
 | S05 | Use exam tools | Students have one persistent scratchpad across all questions. A scientific calculator is available when the lecturer enables it, with basic arithmetic, powers, roots, logarithms, and trigonometric functions. |

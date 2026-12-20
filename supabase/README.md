@@ -5,6 +5,7 @@
 1. In the Supabase dashboard, open **SQL Editor** and run `migrations/202611240001_pdf_library.sql`.
 2. Run `migrations/202611280001_exam_workflows.sql` after the first migration succeeds.
 3. Run `migrations/202611280002_course_sections.sql` after the exam workflow migration succeeds. Existing course enrolments start in Section A.
+   Apply all subsequent migrations in filename order, including `202612200001_exam_question_images.sql` for question images. This migration is additive and requires no existing-data backfill.
 4. In **Authentication > Users**, create lecturer accounts that will sign in to the app. Students can use **Create a student account** on the sign-in page; the app creates their Auth user and profile with the `student` role.
 5. For each lecturer account, copy the user's UUID and add a matching profile in SQL Editor:
 
@@ -14,6 +15,10 @@ values ('USER_UUID_HERE', 'lecturer', 'Lecturer name', 'lecturer');
 ```
 
 Use a unique username. Do not run this with a real password in the query. Never create a lecturer profile for an untrusted user.
+
+## Enabling question images on an existing project
+
+If an image upload reports that question image storage is not set up, open the Supabase project configured by `backend/.env`, then open **SQL Editor > New query**. Paste and run the entire [question images migration](migrations/202612200001_exam_question_images.sql). It creates the private image table and applies the required grants. Existing exams and answers require no backfill. Refresh the exam editor and retry the upload after the query succeeds.
 
 ## Security model
 

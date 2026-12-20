@@ -1,6 +1,9 @@
+import type { QuestionImage } from '../questions/QuestionImages'
+
 export type Question = {
   type?: 'mcq' | 'numerical' | 'written'
   stem: string
+  images?: QuestionImage[]
   options: string[]
   correct: number
   points?: number
