@@ -1,0 +1,36 @@
+.floating-tool {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid #a7bed1;
+  border-radius: .8rem;
+  box-shadow: 0 16px 44px #182b4038, 0 3px 10px #182b4014;
+  overflow: hidden;
+}
+.floating-tool-header { display: flex; align-items: center; gap: .1rem; flex: none; background: var(--accent-light); border-bottom: 1px solid var(--border); }
+.floating-tool-header button, .floating-tool-footer button { margin: 0; }
+.floating-tool-header .icon-button { flex: none; min-width: 2.4rem; min-height: 2.4rem; padding: .35rem; border-radius: .35rem; }
+.floating-tool-drag { flex: 1; min-width: 0; min-height: 2.55rem; justify-content: flex-start; color: var(--accent); background: transparent; border: 0; border-radius: 0; padding: .35rem .65rem; font-size: .9rem; cursor: grab; touch-action: none; user-select: none; }
+.floating-tool-drag span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.floating-tool-drag:enabled:hover, .floating-tool-drag:active { background: #dcecff; }
+.floating-tool-drag:active { cursor: grabbing; }
+.floating-tool-body { flex: 1; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: .75rem; }
+.floating-tool-footer { flex: none; display: flex; justify-content: flex-end; min-height: 1.65rem; border-top: 1px solid var(--border); background: var(--surface); }
+.floating-tool-resize { min-width: 2.25rem; min-height: 1.65rem; padding: .15rem .4rem; color: var(--accent); background: transparent; border: 0; border-radius: 0; cursor: nwse-resize; touch-action: none; }
+.floating-tool-resize:enabled:hover { background: var(--accent-light); }
+.floating-tool-header button:focus-visible, .floating-tool-resize:focus-visible { outline-offset: -2px; }
+
+/* The expanded reader owns its own tool window. Other windows remain behind it. */
+body:has(.reader-expanded) > .floating-tool { visibility: hidden; pointer-events: none; }
+
+.floating-notes { display: flex; flex-direction: column; gap: .25rem; }
+.floating-notes label { flex: 1; min-height: 8rem; display: flex; flex-direction: column; margin: 0; }
+.floating-notes textarea { flex: 1; min-height: 6rem; resize: none; }
+.floating-notes .scratch-hint { margin-bottom: 0; }
+.floating-tool .reference-hits, .floating-tool .reference-bookmarks[open] { max-height: none; overflow: visible; }
+
+@media (pointer: coarse) {
+  .floating-tool-resize { min-width: 2.75rem; min-height: 2rem; }
+}

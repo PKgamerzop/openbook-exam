@@ -1,6 +1,7 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { api, useResource, useAction } from '../../app/api'
 import { Icon } from '../../app/Icon'
+import { FloatingTool } from '../../app/FloatingTool'
 
 const Viewer = lazy(() =>
   import('./Viewer').then((module) => ({ default: module.Viewer })),
@@ -23,8 +24,9 @@ export const libraryPath = (cid: number) =>
 
 type Mark = { version_id: number; page: number; name: string; pinned: boolean }
 
-export function Resources({ path }: { path: string }) {
+export function Resources({ path, toolbarStart, onReferenceOpen }: { path: string; toolbarStart?: ReactNode; onReferenceOpen?: () => void }) {
   const { data, error } = useResource<Reference[]>(path)
+  const [toolbarOpen, setToolbarOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [search, submit] = useState<string>()
   const [selection, open] = useState<{
@@ -49,15 +51,21 @@ export function Resources({ path }: { path: string }) {
   function jump(id: number, page: number) {
     setActivePage(page)
     open((s) => ({ id, page, sequence: (s?.sequence ?? 0) + 1 }))
+    onReferenceOpen?.()
   }
-  if (error) return <p role="alert">{error}</p>
-  if (!data) return <p>Loading references…</p>
-  if (!data.length) return <p>No references selected.</p>
+  const launchers = <div className="reference-launchers">
+    {toolbarStart}
+    {!!data?.length && <button type="button" className="reference-controls button-secondary" aria-expanded={toolbarOpen}
+      onClick={() => setToolbarOpen((current) => !current)}><Icon name="book" /> Reference toolbar</button>}
+  </div>
+  if (error) return <>{toolbarStart && launchers}<p role="alert">{error}</p></>
+  if (!data) return <>{toolbarStart && launchers}<p>Loading references…</p></>
+  if (!data.length) return <>{toolbarStart && launchers}<p>No references selected.</p></>
   return (
     <div className="reference-panel">
-      <details className="reference-controls">
-        <summary><Icon name="book" /> Reference toolbar <span>Choose PDF · Search · Bookmarks</span></summary>
-        <div className="reference-controls-content">
+      {launchers}
+      <FloatingTool title="Reference toolbar" layoutKey="reference-toolbar" initialBounds={{ x: 110, y: 112, width: 480, height: 430 }}
+        open={toolbarOpen} onClose={() => setToolbarOpen(false)}>
           <label className="reference-select">
             <span><Icon name="file" /> Reference document</span>
             <select value={selected?.id} onChange={(event) => jump(Number(event.target.value), 1)}>
@@ -159,8 +167,7 @@ export function Resources({ path }: { path: string }) {
               )
             })}
           </details>
-        </div>
-      </details>
+      </FloatingTool>
       {(marks.error || markError) && (
         <div>
           <p role="alert">{marks.error || markError}</p>

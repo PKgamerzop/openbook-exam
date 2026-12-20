@@ -18,6 +18,8 @@ Question text uses explicit LaTeX delimiters (`\(...\)` for inline and `\[...\]`
 
 Students can fetch a published attachment only with exam assignment and an active attempt, or with their own finalized attempt and released results. Lecturers can access attachments for their own exams. Image inspection uses an in-page dialog to preserve the existing exam fullscreen session, answer state and reference layout. [Engineering issue #87](https://github.com/PKgamerzop/openbook-exam/issues/87).
 
+Reference search, PDF controls, and exam utilities use non-modal floating windows within the browser viewport. Pointer and keyboard controls move and resize each window independently. Only window geometry is persisted in browser local storage, and restored dimensions are constrained to the current viewport. The PDF reader stays docked and answer, scratchpad, and reference authorization continue through the existing API. [Engineering issue #89](https://github.com/PKgamerzop/openbook-exam/issues/89).
+
 ## PDF references
 
 Lecturers upload versioned PDFs up to the configured size limit to the private `exam-pdfs` bucket. The API verifies the PDF, extracts page text, and stores page-level search content. Only the owning lecturer or an eligible assigned student can search, list, or request a short-lived signed viewing URL. Students can save page bookmarks and pins against authorized references.
