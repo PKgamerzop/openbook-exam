@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, useAction, useResource } from '../../app/api'
+import { MathText } from '../questions/MathText'
+import { QuestionImages, type QuestionImage } from '../questions/QuestionImages'
 
 type Question = {
   position: number
   type: 'mcq' | 'numerical' | 'written'
   stem: string
+  images?: QuestionImage[]
   options: string[]
   correct: number | null
   selected: number | string | null
@@ -69,7 +72,7 @@ function accuracy(n: number, total: number) {
   return total ? Math.round((100 * n) / total) + '%' : '—'
 }
 
-function FeedbackDetails({ data }: { data: Feedback }) {
+function FeedbackDetails({ data, path }: { data: Feedback; path: string }) {
   return (
     <>
       <p>
@@ -82,15 +85,16 @@ function FeedbackDetails({ data }: { data: Feedback }) {
       <ol className="feedback-list">
         {data.questions.map((q) => (
           <li key={q.position}>
-            <h4>{q.stem}</h4>
-            <p>Your answer: {q.selected === null ? 'Unanswered' : q.type === 'mcq' ? q.options[Number(q.selected)] : q.selected}</p>
-            {q.type === 'mcq' && q.correct !== null && <p>Correct option: {q.options[q.correct]}</p>}
+            <h4><MathText value={q.stem || `Question ${q.position + 1}`} /></h4>
+            <QuestionImages images={q.images} path={path} />
+            <p>Your answer: {q.selected === null ? 'Unanswered' : q.type === 'mcq' ? <MathText value={q.options[Number(q.selected)] ?? ''} /> : q.selected}</p>
+            {q.type === 'mcq' && q.correct !== null && <p>Correct option: <MathText value={q.options[q.correct] ?? ''} /></p>}
             <p>Score: {q.points_earned ?? 'Not graded'} / {q.points}</p>
             <p>Outcome: {q.outcome}</p>
-            {q.explanation && <p>{q.explanation}</p>}
+            {q.explanation && <p><MathText value={q.explanation} /></p>}
             {q.manual_feedback && <p>Lecturer feedback: {q.manual_feedback}</p>}
-            {q.expected_answer && <p><strong>Lecturer reference answer:</strong> {q.expected_answer}</p>}
-            {q.rubric && <p><strong>Marking rubric:</strong> {q.rubric}</p>}
+            {q.expected_answer && <p><strong>Lecturer reference answer:</strong> <MathText value={q.expected_answer} /></p>}
+            {q.rubric && <p><strong>Marking rubric:</strong> <MathText value={q.rubric} /></p>}
           </li>
         ))}
       </ol>
@@ -112,7 +116,7 @@ export function StudentResult({ eid }: { eid: number }) {
       {!result.data && !result.error && <p role="status">Loading results…</p>}
       {result.data &&
         (result.data.feedback ? (
-          <FeedbackDetails data={result.data.feedback} />
+          <FeedbackDetails data={result.data.feedback} path={'/student/exams/' + eid} />
         ) : (
           <p>
             {result.data.status === 'not_started'
@@ -132,7 +136,7 @@ function AttemptDetail({ root, id, locked, onSaved }: { root: string; id: number
   if (detail.error) return <p role="alert">{detail.error}</p>
   return detail.data ? (
     <>
-      <FeedbackDetails data={detail.data} />
+      <FeedbackDetails data={detail.data} path={root.replace(/\/results$/, '')} />
       {detail.data.questions.some((q) => q.type !== 'mcq') && (locked ? <p className="muted">Grades are locked because results have already been released.</p> : <ManualGradeForm root={root} id={id} data={detail.data} onSaved={() => { reload((n) => n + 1); onSaved() }} />)}
     </>
   ) : (
@@ -153,8 +157,8 @@ function ManualGradeForm({ root, id, data, onSaved }: { root: string; id: number
           <legend>Question {q.position + 1} · {q.type}</legend>
           <p><strong>Student response:</strong> {q.selected ?? 'No answer'}</p>
           {q.type === 'numerical' && <p><strong>Student working:</strong><br />{q.work || 'No working submitted'}</p>}
-          {q.expected_answer && <p><strong>Suggested answer:</strong> {q.expected_answer}</p>}
-          {q.rubric && <p><strong>Marking rubric:</strong> {q.rubric}</p>}
+          {q.expected_answer && <p><strong>Suggested answer:</strong> <MathText value={q.expected_answer} /></p>}
+          {q.rubric && <p><strong>Marking rubric:</strong> <MathText value={q.rubric} /></p>}
           <label>Points awarded (0–{q.points})
             <input type="number" min="0" max={q.points} step="0.5" value={scores[q.position] ?? ''} required
               onChange={(e) => setScores({ ...scores, [q.position]: e.target.value })} />
@@ -422,7 +426,7 @@ export function LecturerResults({
                 {data.questions.map((q) => (
                   <tr key={q.position}>
                     <th scope="row">
-                      {q.position + 1}. {q.stem}
+                      {q.position + 1}. <MathText value={q.stem || 'Image question'} />
                     </th>
                     <td>{q.correct}</td>
                     <td>{q.incorrect}</td>
