@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import sharp from 'sharp'
-import { maxQuestionImageBytes, normalizeQuestionImage, questionImageIds, publishedQuestionImages } from './question-images.js'
+import { maxQuestionImageBytes, normalizeQuestionImage, questionImageIds, publishedQuestionImages, questionImageSetupMessage } from './question-images.js'
 
 test('normalizes a real diagram to immutable WebP bytes and rejects unsafe uploads', async () => {
   const source = await sharp({ create: { width: 40, height: 20, channels: 3, background: '#ffffff' } }).png().toBuffer()
@@ -23,4 +23,12 @@ test('validates attachment IDs, descriptions and per-question limits while accep
   assert.equal(questionImageIds([{ images: [{ ...image, alt: '' }] }]), null)
   assert.equal(questionImageIds([{ images: Array.from({ length: 5 }, (_, i) => ({ ...image, id: String(i).repeat(64) })) }]), null)
   assert.deepEqual(publishedQuestionImages({ images: [image] }), [image])
+})
+
+test('identifies missing image storage and permission errors with migration instructions', () => {
+  for (const code of ['PGRST205', '42P01', '42501']) {
+    assert.match(questionImageSetupMessage(code) ?? '', /202612200001_exam_question_images\.sql/)
+  }
+  assert.equal(questionImageSetupMessage('23505'), undefined)
+  assert.equal(questionImageSetupMessage('57014'), undefined)
 })

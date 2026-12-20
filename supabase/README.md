@@ -16,6 +16,10 @@ values ('USER_UUID_HERE', 'lecturer', 'Lecturer name', 'lecturer');
 
 Use a unique username. Do not run this with a real password in the query. Never create a lecturer profile for an untrusted user.
 
+## Enabling question images on an existing project
+
+If an image upload reports that question image storage is not set up, open the Supabase project configured by `backend/.env`, then open **SQL Editor > New query**. Paste and run the entire [question images migration](migrations/202612200001_exam_question_images.sql). It creates the private image table and applies the required grants. Existing exams and answers require no backfill. Refresh the exam editor and retry the upload after the query succeeds.
+
 ## Security model
 
 - `exam-pdfs` is a private bucket; it has no public URLs.

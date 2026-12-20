@@ -7,6 +7,12 @@ export const imageIdPattern = /^[a-f0-9]{64}$/
 
 export type QuestionImage = { id: string; alt: string }
 
+export function questionImageSetupMessage(code: string): string | undefined {
+  if (code === 'PGRST205' || code === '42P01' || code === '42501') {
+    return 'Question image storage is not set up. An administrator must run supabase/migrations/202612200001_exam_question_images.sql in the configured Supabase SQL Editor, then retry the upload.'
+  }
+}
+
 export function questionImageIds(questions: unknown[]): Set<string> | null {
   const ids = new Set<string>()
   for (const question of questions) {

@@ -6,7 +6,7 @@ import { readSheet } from 'read-excel-file/node'
 import { currentUser, requireRole } from './auth.js'
 import { config } from './config.js'
 import { cleanTitle, extractPdfPages, isPdf, PDF_BUCKET, storagePath } from './pdf.js'
-import { imageIdPattern, maxQuestionImageBytes, normalizeQuestionImage, publishedQuestionImages, questionImageIds } from './question-images.js'
+import { imageIdPattern, maxQuestionImageBytes, normalizeQuestionImage, publishedQuestionImages, questionImageIds, questionImageSetupMessage } from './question-images.js'
 import { supabase, supabaseAuth, supabaseSignup } from './supabase.js'
 
 const app = Fastify({ logger: true, bodyLimit: config.pdfMaxBytes })
@@ -705,7 +705,15 @@ app.post('/api/lecturer/exams/:examId/question-images', { bodyLimit: maxQuestion
       return reply.code(422).send({ detail: 'Upload a valid still PNG, JPEG or WebP image, up to 5 MB and 16 megapixels.' })
     }
     const { error } = await supabase.from('exam_question_images').insert({ exam_id: exam.id, image_id: image.id, content: '\\x' + image.content.toString('hex') })
-    if (error && error.code !== '23505') throw error // Identical uploads reuse the immutable attachment.
+    if (error && error.code !== '23505') {
+      const setupMessage = questionImageSetupMessage(error.code)
+      if (setupMessage) {
+        request.log.warn({ code: error.code }, 'Question image storage setup is incomplete')
+        return reply.code(503).send({ detail: setupMessage })
+      }
+      request.log.error({ code: error.code }, 'Question image storage failed')
+      return reply.code(503).send({ detail: 'Question image upload failed. Try again, or contact an administrator if the problem persists.' })
+    }
     return reply.code(201).send({ id: image.id })
   } finally {
     activeImageUploads--
