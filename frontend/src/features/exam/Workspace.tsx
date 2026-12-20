@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, useAction, useResource } from '../../app/api'
 import { Icon } from '../../app/Icon'
+import { FloatingTool } from '../../app/FloatingTool'
 import { Sketchpad } from './Sketchpad'
 import { Calculator } from './Calculator'
 import { Resources } from '../references/Resources'
@@ -21,6 +22,7 @@ type Attempt = {
   questions: { type: 'mcq' | 'numerical' | 'written'; stem: string; options: string[]; points: number; images?: QuestionImage[] }[]
 }
 type Edit = { path: string; data: Response | { scratchpad: string } }
+type ExamTool = 'calculator' | 'notes' | 'sketch'
 
 function reportExamActivity(path: string, eventType: ExamActivityType) {
   void fetch('/api' + path + '/tab-switches', {
@@ -94,10 +96,10 @@ function Workspace({
   const [scratchpad, setScratchpad] = useState(initial.scratchpad)
   const [index, setIndex] = useState(0)
   const [panel, setPanel] = useState<'questions' | 'tools'>('questions')
-  const [tool, setTool] = useState<'references' | 'calculator' | 'notes' | null>(references ? 'references' : null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [openTools, setOpenTools] = useState<Record<ExamTool, boolean>>({ calculator: false, notes: false, sketch: false })
   const [wideReference, setWideReference] = useState(false)
   const [filter, setFilter] = useState('all')
-  const [scratchTool, setScratchTool] = useState<'text' | 'draw'>('text')
   const reviewDialog = useRef<HTMLDialogElement>(null)
   const [status, setStatus] = useState('Saved')
   const [receipt, setReceipt] = useState(initial.final_reason ? initial : null)
@@ -234,6 +236,15 @@ function Workspace({
     setResponses({ ...responses, [index]: data })
     enqueue(String(index), { path: '/questions/' + index, data })
   }
+  function toggleTool(tool: ExamTool) {
+    setOpenTools((current) => ({ ...current, [tool]: !current[tool] }))
+    setMenuOpen(false)
+  }
+  function closeTool(tool: ExamTool) {
+    setOpenTools((current) => ({ ...current, [tool]: false }))
+  }
+  const examToolsLauncher = <button type="button" className="workspace-tool-menu button-secondary" aria-expanded={menuOpen}
+    onClick={() => setMenuOpen((current) => !current)}><Icon name="grid" /> Exam tools</button>
 
   if (receipt)
     return (
@@ -303,9 +314,10 @@ function Workspace({
         <button aria-pressed={panel === 'questions'} onClick={() => setPanel('questions')}>
           <Icon name="grid" /> Questions
         </button>
-        <button aria-pressed={panel === 'tools'} onClick={() => setPanel('tools')}>
-          <Icon name={references ? 'book' : 'edit'} /> Exam tools
-        </button>
+        {references && <button aria-pressed={panel === 'tools'} onClick={() => setPanel('tools')}>
+          <Icon name="book" /> References
+        </button>}
+        <button aria-expanded={menuOpen} onClick={() => setMenuOpen((current) => !current)}><Icon name="grid" /> Exam tools</button>
       </nav>
       <div className="workspace-grid" data-wide-reference={wideReference && references}>
         <aside className="question-sidebar" aria-label="Question navigator">
@@ -408,58 +420,49 @@ function Workspace({
           </footer>
         </div>
 
-        <aside className="workspace-tools" aria-label="Exam tools">
-          <details className="workspace-tool-menu">
-            <summary><Icon name="grid" /> Exam tools</summary>
-            <nav className="workspace-tool-menu-popover" aria-label="Exam tools">
-              {references && <button aria-pressed={tool === 'references'} onClick={(event) => {
-                setPanel('tools'); setTool('references'); event.currentTarget.closest('details')?.removeAttribute('open')
-              }}><Icon name="book" /> References</button>}
-              {calculator && <button aria-pressed={tool === 'calculator'} onClick={(event) => {
-                setPanel('tools'); setTool((current) => current === 'calculator' ? (references ? 'references' : null) : 'calculator'); event.currentTarget.closest('details')?.removeAttribute('open')
-              }}><Icon name="calculator" /> Calculator</button>}
-              <button aria-pressed={tool === 'notes' && scratchTool === 'text'} onClick={(event) => {
-                setPanel('tools'); if (tool === 'notes' && scratchTool === 'text') setTool(references ? 'references' : null); else { setScratchTool('text'); setTool('notes') }; event.currentTarget.closest('details')?.removeAttribute('open')
-              }}><Icon name="edit" /> Notes</button>
-              <button aria-pressed={tool === 'notes' && scratchTool === 'draw'} onClick={(event) => {
-                setPanel('tools'); if (tool === 'notes' && scratchTool === 'draw') setTool(references ? 'references' : null); else { setScratchTool('draw'); setTool('notes') }; event.currentTarget.closest('details')?.removeAttribute('open')
-              }}><Icon name="edit" /> Sketch</button>
-              {references && <button className="button-secondary" onClick={() => setWideReference((current) => !current)}>
-                <Icon name={wideReference ? 'shrink' : 'expand'} /> {wideReference ? 'Restore width' : 'Widen references'}
-              </button>}
-            </nav>
-          </details>
+        <aside className="workspace-tools" aria-label="Reference viewer">
           {references && (
             <div className="tool-content reference-tool">
-              <Resources path={path + '/references'} />
+              <Resources path={path + '/references'} toolbarStart={examToolsLauncher} onReferenceOpen={() => setPanel('tools')} />
             </div>
           )}
-          {!references && <p className="tool-empty">No reference material is assigned to this exam.</p>}
-          {calculator && <section className="tool-popover" aria-label="Calculator" hidden={tool !== 'calculator'}>
-            <header><span>Calculator</span><button className="button-quiet icon-button" aria-label="Close calculator" onClick={() => setTool(references ? 'references' : null)}>×</button></header>
-            <Calculator />
-          </section>}
-          <section className="tool-popover" aria-label={scratchTool === 'draw' ? 'Sketchpad' : 'Notes'} hidden={tool !== 'notes'}>
-            <header><h2>{scratchTool === 'draw' ? 'Sketchpad' : 'Scratchpad'}</h2><button className="button-quiet icon-button" aria-label="Close tool" onClick={() => setTool(references ? 'references' : null)}>×</button></header>
-            <div hidden={scratchTool !== 'text'}>
-              <label>
-                Exam notes
-                <textarea maxLength={12000} value={scratchpad} disabled={inputsDisabled}
-                  placeholder="Write calculations or notes here…"
-                  onChange={(e) => {
-                    setScratchpad(e.target.value)
-                    enqueue('scratchpad', {
-                      path: '/scratchpad',
-                      data: { scratchpad: e.target.value },
-                    })
-                  }} />
-              </label>
-              <p className="muted scratch-hint">Notes save automatically and are available across questions.</p>
-            </div>
-            <div hidden={scratchTool !== 'draw'}><Sketchpad disabled={inputsDisabled} /></div>
-          </section>
+          {!references && <><div className="reference-launchers">{examToolsLauncher}</div><p className="tool-empty">No reference material is assigned to this exam.</p></>}
         </aside>
       </div>
+      <FloatingTool title="Exam tools" layoutKey="exam-menu" initialBounds={{ x: 24, y: 110, width: 340, height: 220 }}
+        open={menuOpen} onClose={() => setMenuOpen(false)}>
+        <nav className="floating-exam-menu" aria-label="Exam tools">
+          {references && <button className="button-secondary" onClick={() => { setPanel('tools'); setMenuOpen(false) }}><Icon name="book" /> References</button>}
+          {calculator && <button className="button-secondary" aria-pressed={openTools.calculator} onClick={() => toggleTool('calculator')}><Icon name="calculator" /> Calculator</button>}
+          <button className="button-secondary" aria-pressed={openTools.notes} onClick={() => toggleTool('notes')}><Icon name="edit" /> Notes</button>
+          <button className="button-secondary" aria-pressed={openTools.sketch} onClick={() => toggleTool('sketch')}><Icon name="edit" /> Sketch</button>
+          {references && <button className="button-secondary reference-width" onClick={() => { setWideReference((current) => !current); setMenuOpen(false) }}>
+            <Icon name={wideReference ? 'shrink' : 'expand'} /> {wideReference ? 'Restore width' : 'Widen references'}
+          </button>}
+        </nav>
+      </FloatingTool>
+      {calculator && <FloatingTool title="Calculator" layoutKey="calculator" initialBounds={{ x: 32, y: 112, width: 360, height: 480 }}
+        open={openTools.calculator} onClose={() => closeTool('calculator')}>
+        <Calculator />
+      </FloatingTool>}
+      <FloatingTool title="Notes" layoutKey="notes" initialBounds={{ x: 70, y: 145, width: 400, height: 340 }}
+        open={openTools.notes} onClose={() => closeTool('notes')} bodyClassName="floating-notes">
+        <label>
+          Exam notes
+          <textarea maxLength={12000} value={scratchpad} disabled={inputsDisabled}
+            placeholder="Write calculations or notes here…"
+            onChange={(e) => {
+              setScratchpad(e.target.value)
+              enqueue('scratchpad', {
+                path: '/scratchpad',
+                data: { scratchpad: e.target.value },
+              })
+            }} />
+        </label>
+        <p className="muted scratch-hint">Notes save automatically and are available across questions.</p>
+      </FloatingTool>
+      <FloatingTool title="Sketchpad" layoutKey="sketchpad" initialBounds={{ x: 100, y: 100, width: 470, height: 440 }}
+        open={openTools.sketch} onClose={() => closeTool('sketch')}><Sketchpad disabled={inputsDisabled} /></FloatingTool>
       <footer className="workspace-progress">
         <progress value={answered} max={total || 1} aria-label="Questions answered" />
         <strong>{answered} / {total}</strong> answered

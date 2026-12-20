@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../../app/Icon'
+import { FloatingTool } from '../../app/FloatingTool'
 import {
   getDocument,
   GlobalWorkerOptions,
@@ -122,6 +123,8 @@ export function Viewer({
   const [outline, setOutline] = useState<Outline>([])
   const [sidebar, setSidebar] = useState('')
   const [expanded, setExpanded] = useState(false)
+  const [toolsOpen, setToolsOpen] = useState(false)
+  const [expandedHost, setExpandedHost] = useState<HTMLDivElement | null>(null)
   const navigationPage = navigation?.page
   const navigationSequence = navigation?.sequence
   const requestedPage = useEffectEvent(() => navigation?.page ?? 1)
@@ -283,9 +286,11 @@ export function Viewer({
     >
       <div className="reader-heading">
         <h3>{title}</h3>
-        <details className="reader-tools">
-          <summary><Icon name="file" /> PDF tools</summary>
-          <div className="reader-tools-popover">
+        <button type="button" className="reader-tools button-secondary" aria-expanded={toolsOpen}
+          onClick={() => setToolsOpen((current) => !current)}><Icon name="file" /> PDF tools</button>
+        <FloatingTool title="PDF tools" layoutKey="pdf-tools" initialBounds={{ x: 150, y: 130, width: 470, height: 330 }}
+          open={toolsOpen} onClose={() => setToolsOpen(false)} bodyClassName="reader-tools-content"
+          portalTarget={expanded ? expandedHost : null}>
             {allowExport && doc && (
               <div className="reader-export">
                 <a href={url} target="_blank" rel="noreferrer">Open printable PDF</a>
@@ -360,8 +365,7 @@ export function Viewer({
                 onClick={() => setSidebar(sidebar === 'outline' ? '' : 'outline')}>Outline</button>}
               {doc && tools}
             </div>
-          </div>
-        </details>
+        </FloatingTool>
         <button type="button" ref={expandedButton} className="button-quiet icon-button"
           aria-label={expanded ? 'Exit expanded reader' : 'Expand reader'}
           title={expanded ? 'Exit expanded reader' : 'Expand reader'}
@@ -402,6 +406,7 @@ export function Viewer({
           </div>
         </div>
       </div>
+      <div ref={setExpandedHost} className="reader-floating-host" />
     </article>
   )
 }

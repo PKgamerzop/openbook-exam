@@ -95,7 +95,6 @@ export function Calculator() {
         setResult((error as Error).message)
       }
     }}>
-      <h2>Scientific calculator</h2>
       <label>
         Expression
         <input value={expression} maxLength={160} autoComplete="off" spellCheck={false}

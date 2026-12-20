@@ -20,6 +20,8 @@ const paths = {
   logout: 'M10 3H4v18h6m4-5 4-4-4-4m-6 4h12',
   refresh: 'M20 7v5h-5m5 0a8 8 0 1 0-2 5',
   close: 'm6 6 12 12M18 6 6 18',
+  move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
+  resize: 'M9 21 21 9M15 21l6-6M21 21h-1',
 }
 
 export function Icon({ name, ...props }: SVGProps<SVGSVGElement> & {
